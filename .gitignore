@@ -19,3 +19,5 @@ __pycache__/
 /data/*.jsonl
 /data/old/
 /data/opencode_session.id
+# Configuración local de Claude Code
+/.claude/
