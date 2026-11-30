@@ -6,10 +6,13 @@ LLM_TIMEOUT, LLM_REASONING_EFFORT). Probe: python lib/llm_client.py
 """
 
 import json
+import math
 import os
 import time
 import uuid
 from pathlib import Path
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 
 import requests
 from dotenv import load_dotenv
@@ -46,6 +49,26 @@ def _load_session_id() -> str:
 SESSION_ID = _load_session_id()
 
 _RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
+def _retry_delay(response, attempt):
+    fallback = 2 ** attempt
+    if response.status_code != 429:
+        return fallback
+    value = response.headers.get("Retry-After")
+    if not isinstance(value, str):
+        return fallback
+    try:
+        delay = float(value)
+    except ValueError:
+        try:
+            deadline = parsedate_to_datetime(value)
+            if deadline.tzinfo is None:
+                deadline = deadline.replace(tzinfo=timezone.utc)
+            delay = max(0, deadline.timestamp() - time.time())
+        except (TypeError, ValueError, OverflowError):
+            return fallback
+    return delay if math.isfinite(delay) and delay >= 0 else fallback
 
 
 class LLMError(RuntimeError):
@@ -135,7 +158,8 @@ class LLMClient:
                                      timeout=req_timeout)
             except requests.RequestException as e:
                 last_err = LLMError(f"Error de conexión: {e}")
-                time.sleep(2 ** attempt)
+                if attempt < MAX_RETRIES:
+                    time.sleep(2 ** attempt)
                 continue
 
             if resp.status_code == 200:
@@ -146,7 +170,8 @@ class LLMClient:
             body = resp.text[:400]
             if resp.status_code in _RETRY_STATUS:
                 last_err = LLMError(f"HTTP {resp.status_code}: {body}")
-                time.sleep(2 ** attempt)
+                if attempt < MAX_RETRIES:
+                    time.sleep(_retry_delay(resp, attempt))
                 continue
 
             raise LLMError(f"HTTP {resp.status_code}: {body}")

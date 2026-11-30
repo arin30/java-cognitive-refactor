@@ -49,7 +49,12 @@ Copia `.env.example` a `.env` y rellena, al menos, las variables `LLM_*`. Los pa
 | LLM | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TEMPERATURE`, `LLM_MAX_TOKENS`, `LLM_TIMEOUT`, `LLM_STALL_TIMEOUT` (silencio máximo del stream), `LLM_REASONING_EFFORT` |
 | Interfaz | `SHOW_TERMINAL` (con `1`, abre una consola aparte con el panel de progreso del bucle) |
 
-### Criterio de aceptación de candidatos
+#`LLM_API_KEY` es opcional para endpoints locales sin autenticación (por ejemplo,
+Ollama); si falta, el bucle avisa y deja que el proveedor valide la petición.
+Los reintentos esperan solo antes de otro intento y respetan `Retry-After`
+en respuestas 429, tanto en segundos como en formato de fecha HTTP.
+
+## Criterio de aceptación de candidatos
 
 De las versiones generadas para un método se elige la de mayor score, con penalización del aumento de complejidad ciclomática:
 

@@ -77,6 +77,13 @@ class MainOrchestrationTests(TempDirTestCase):
             rl.main()
         return process, batch
 
+    def test_local_provider_without_api_key_still_processes_methods(self):
+        self.client.api_key = ""
+        self.client.base_url = "http://localhost:11434/v1"
+        process, _ = self.run_main(dataset_rows({"p1": 1}),
+                                   args(log=str(self.tmp / "log.jsonl")))
+        self.assertEqual(process.call_count, 1)
+
     def test_stream_processes_pending_methods(self):
         frame = dataset_rows({"p1": 2})
         process, _ = self.run_main(frame, args(log=str(self.tmp / "log.jsonl")))

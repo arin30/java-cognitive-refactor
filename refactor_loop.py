@@ -1125,8 +1125,7 @@ def main():
 
     client = llm_client.LLMClient()
     if not client.api_key:
-        print("ERROR: LLM_API_KEY no definida en .env")
-        return
+        print("AVISO: LLM_API_KEY no definida; se intentará conectar sin autenticación.")
 
     print("Config:")
     print(f"  WORK_DIR={WORK_DIR} CC_THRESHOLD={CC_THRESHOLD} "

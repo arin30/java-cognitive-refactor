@@ -133,6 +133,45 @@ class PostTests(unittest.TestCase):
         resp.json.return_value = payload or {}
         return resp
 
+    def test_does_not_sleep_after_final_connection_failure(self):
+        with mock.patch.object(llm_client.requests, "post", side_effect=
+                               llm_client.requests.ConnectionError("offline")) as post, \
+             mock.patch.object(llm_client.time, "sleep") as sleep:
+            with self.assertRaises(LLMError):
+                self.client._post("http://x", {}, {})
+        self.assertEqual(post.call_count, llm_client.MAX_RETRIES + 1)
+        self.assertEqual(sleep.call_args_list, [mock.call(1), mock.call(2)])
+
+    def test_does_not_sleep_after_final_retryable_response(self):
+        for status in (429, 500, 502, 503, 504):
+            with self.subTest(status=status):
+                response = self._response(status, text="retry")
+                response.headers = {}
+                with mock.patch.object(llm_client.requests, "post", return_value=response), \
+                     mock.patch.object(llm_client.time, "sleep") as sleep:
+                    with self.assertRaises(LLMError):
+                        self.client._post("http://x", {}, {})
+                self.assertEqual(sleep.call_args_list, [mock.call(1), mock.call(2)])
+
+    def test_rate_limit_retry_after_seconds(self):
+        limited = self._response(429)
+        limited.headers = {"Retry-After": "7"}
+        ok = self._response(200, {"choices": [{"message": {"content": "ok"}}]})
+        with mock.patch.object(llm_client.requests, "post", side_effect=[limited, ok]), \
+             mock.patch.object(llm_client.time, "sleep") as sleep:
+            self.assertEqual(self.client._post("http://x", {}, {})[0], "ok")
+        sleep.assert_called_once_with(7)
+
+    def test_retry_after_http_date_and_invalid_values(self):
+        response = self._response(429)
+        with mock.patch.object(llm_client.time, "time", return_value=0):
+            response.headers = {"Retry-After": "Thu, 01 Jan 1970 00:00:09 GMT"}
+            self.assertEqual(llm_client._retry_delay(response, 1), 9)
+        for value in ("bad", "-1", "NaN", "inf", None):
+            with self.subTest(value=value):
+                response.headers = {"Retry-After": value}
+                self.assertEqual(llm_client._retry_delay(response, 1), 2)
+
     def test_retries_retryable_status(self):
         responses = [self._response(429, text="rate"), self._response(200, {"choices": [
             {"message": {"content": "ok"}}]})]
